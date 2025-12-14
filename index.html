@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>КТ4 Геолокация и Хранилища</title>
+<style>
+    body {font-family: Arial, sans-serif; margin: 20px;}
+    h2 {margin-top: 30px;}
+    input, button {padding: 8px; margin: 5px;}
+    table {border-collapse: collapse; width: 100%; margin-top: 10px;}
+    th, td {border: 1px solid #aaa; padding: 8px; text-align: left;}
+    th {background: #f0f0f0;}
+    #coords {font-weight: bold; color: green; margin: 10px 0;}
+    .error {color: red;}
+</style>
+</head>
+<body>
+
+<h1>Геолокация и Хранилища</h1>
+
+<button onclick="getLocation()">Определить местоположение</button>
+<div id="coords">Координаты: не определены</div>
+<div id="error" class="error"></div>
+
+<hr>
+
+<h2>Сохранить комментарий</h2>
+<input type="text" id="comment" placeholder="Введите комментарий" size="50">
+<button onclick="saveToLocalStorage()">Сохранить в LocalStorage</button>
+<button onclick="saveToIndexedDB()">Сохранить в IndexedDB</button>
+
+<hr>
+
+<h2>Данные из LocalStorage</h2>
+<table id="lsTable">
+    <thead>
+        <tr><th>Дата</th><th>Широта</th><th>Долгота</th><th>Комментарий</th></tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<hr>
+
+<h2>Данные из IndexedDB</h2>
+<table id="idbTable">
+    <thead>
+        <tr><th>Дата</th><th>Широта</th><th>Долгота</th><th>Комментарий</th></tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<script>
+let currentLat = null;
+let currentLon = null;
+
+const dbName = "GeoDB";
+const storeName = "locations";
+let db;
+
+// IndexedDB - открываем/создаём
+let request = indexedDB.open(dbName, 1);
+
+request.onupgradeneeded = function(event) {
+    db = event.target.result;
+    if (!db.objectStoreNames.contains(storeName)) {
+        db.createObjectStore(storeName, { autoIncrement: true });
+    }
+};
+
+request.onsuccess = function(event) {
+    db = event.target.result;
+    loadFromIndexedDB();
+};
+
+request.onerror = function(event) {
+    console.error("Ошибка IndexedDB:", event.target.error);
+};
+
+// 1. Геолокация
+function getLocation() {
+    if (!navigator.geolocation) {
+        document.getElementById("error").textContent = "Геолокация не поддерживается браузером";
+        return;
+    }
+
+    document.getElementById("error").textContent = "";
+    document.getElementById("coords").textContent = "Определяю...";
+
+    navigator.geolocation.getCurrentPosition(
+        function(position) {
+            currentLat = position.coords.latitude;
+            currentLon = position.coords.longitude;
+
+            document.getElementById("coords").textContent = 
+                `Координаты: ${currentLat.toFixed(6)}, ${currentLon.toFixed(6)}`;
+
+            // обновляем таблицы на случай если уже есть данные
+            loadFromLocalStorage();
+            loadFromIndexedDB();
+        },
+        function(error) {
+            let msg = "";
+            switch(error.code) {
+                case error.PERMISSION_DENIED: msg = "Доступ запрещён"; break;
+                case error.POSITION_UNAVAILABLE: msg = "Позиция недоступна"; break;
+                case error.TIMEOUT: msg = "Таймаут"; break;
+                default: msg = "Неизвестная ошибка";
+            }
+            document.getElementById("error").textContent = "Ошибка: " + msg;
+            document.getElementById("coords").textContent = "Координаты: не определены";
+        }
+    );
+}
+
+// 2. LocalStorage
+function saveToLocalStorage() {
+    if (!currentLat || !currentLon) {
+        alert("Сначала определите местоположение!");
+        return;
+    }
+
+    let comment = document.getElementById("comment").value.trim();
+    if (comment === "") {
+        alert("Введите комментарий!");
+        return;
+    }
+
+    let
